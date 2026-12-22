@@ -76,7 +76,12 @@ def handler_factory(service: Any) -> type[BaseHTTPRequestHandler]:
             self.wfile.flush()
 
         def _authorised(self) -> bool:
-            expected = f"Bearer {service.settings.api_key}"
+            api_key = str(getattr(service.settings, "api_key", "") or "")
+            if not api_key:
+                # Fail closed: without a configured operator key nothing is
+                # authorised (an empty key must not match "Bearer ").
+                return False
+            expected = f"Bearer {api_key}"
             supplied = self.headers.get("Authorization", "")
             return hmac.compare_digest(expected, supplied)
 
@@ -212,8 +217,9 @@ def handler_factory(service: Any) -> type[BaseHTTPRequestHandler]:
             path, _ = self._request_target()
 
             if path == "/api/v1/lookup/email":
-                if getattr(service.settings, "emailosint_api_key", ""):
-                    self._require_auth()
+                # Personal-data trail: operator auth always required,
+                # regardless of provider key configuration.
+                self._require_auth()
                 client = EmailOsintClient.from_settings(service.settings)
                 self._json(200, client.lookup(self._body_json()))
                 return
