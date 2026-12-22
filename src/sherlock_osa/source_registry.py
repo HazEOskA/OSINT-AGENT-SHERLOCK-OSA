@@ -43,6 +43,28 @@ class SourceDescriptor:
     package: str | None = None
     expected_version: str | None = None
     network_effect: bool = True
+    # Sherlock/Karczma tool contract v0 promotion evidence. EXECUTABLE is
+    # invalid without the full proof set (wrapper_ref, fixture_test_ref,
+    # approved_by, version_pin, timeout_seconds); see
+    # docs/TOOL_CONTRACT_PROMOTIONS.md. Default: not promoted.
+    contract_status: str = "WRAPPED"
+    risk_class: str = "PERSONAL_DATA"
+    approved_by: str | None = None
+    fixture_test_ref: str | None = None
+    wrapper_ref: str | None = None
+    version_pin: str | None = None
+
+    @property
+    def contract_executable(self) -> bool:
+        return (
+            self.contract_status == "EXECUTABLE"
+            and self.risk_class == "PUBLIC_SOURCE"
+            and bool(self.approved_by)
+            and bool(self.fixture_test_ref)
+            and bool(self.wrapper_ref)
+            and bool(self.version_pin)
+            and self.timeout_seconds > 0
+        )
 
     @property
     def credential_configured(self) -> bool:
@@ -94,6 +116,13 @@ class SourceDescriptor:
             "pivot_types": sorted(kind.value for kind in self.pivot_types),
             "historical": self.historical,
             "identity_capable": self.identity_capable,
+            "contract_status": self.contract_status,
+            "risk_class": self.risk_class,
+            "approved_by": self.approved_by,
+            "fixture_test_ref": self.fixture_test_ref,
+            "wrapper_ref": self.wrapper_ref,
+            "version_pin": self.version_pin,
+            "contract_executable": self.contract_executable,
             "ready": available and version_match and self.credential_configured,
         }
 
@@ -264,6 +293,12 @@ DNS_GOOGLE_DOMAIN = SourceDescriptor(
     trust_class=SourceTrust.DIRECT,
     rate_limit="PUBLIC_LIMITED",
     timeout_seconds=15.0,
+    contract_status="EXECUTABLE",
+    risk_class="PUBLIC_SOURCE",
+    approved_by="Osa 2026-12-22",
+    fixture_test_ref="tests/test_public_source_promotions.py",
+    wrapper_ref="src/sherlock_osa/source_worker.py",
+    version_pin="builtin-registry-v3",
 )
 
 HIBP_ACCOUNT = SourceDescriptor(
@@ -293,6 +328,10 @@ RDAP_DOMAIN = SourceDescriptor(
     trust_class=SourceTrust.AUTHORITATIVE,
     rate_limit="REGISTRY_DEFINED",
     timeout_seconds=20.0,
+    # NOT promoted 2026-12-22: _rdap_lookup returns raw "entities", which may
+    # carry registrant personal data. Promotion requires redaction first.
+    contract_status="WRAPPED",
+    risk_class="PERSONAL_DATA",
 )
 
 CRTSH_DOMAIN = SourceDescriptor(
@@ -306,6 +345,12 @@ CRTSH_DOMAIN = SourceDescriptor(
     trust_class=SourceTrust.DIRECT,
     timeout_seconds=20.0,
     pivot_types=frozenset({IdentifierKind.DOMAIN}),
+    contract_status="EXECUTABLE",
+    risk_class="PUBLIC_SOURCE",
+    approved_by="Osa 2026-12-22",
+    fixture_test_ref="tests/test_public_source_promotions.py",
+    wrapper_ref="src/sherlock_osa/source_worker.py",
+    version_pin="builtin-registry-v3",
 )
 
 WAYBACK_URL = SourceDescriptor(
@@ -320,6 +365,12 @@ WAYBACK_URL = SourceDescriptor(
     timeout_seconds=25.0,
     pivot_types=frozenset({IdentifierKind.URL}),
     historical=True,
+    contract_status="EXECUTABLE",
+    risk_class="PUBLIC_SOURCE",
+    approved_by="Osa 2026-12-22",
+    fixture_test_ref="tests/test_public_source_promotions.py",
+    wrapper_ref="src/sherlock_osa/source_worker.py",
+    version_pin="builtin-registry-v3",
 )
 
 WAYBACK_DOMAIN = SourceDescriptor(
@@ -334,6 +385,12 @@ WAYBACK_DOMAIN = SourceDescriptor(
     timeout_seconds=25.0,
     pivot_types=frozenset({IdentifierKind.URL}),
     historical=True,
+    contract_status="EXECUTABLE",
+    risk_class="PUBLIC_SOURCE",
+    approved_by="Osa 2026-12-22",
+    fixture_test_ref="tests/test_public_source_promotions.py",
+    wrapper_ref="src/sherlock_osa/source_worker.py",
+    version_pin="builtin-registry-v3",
 )
 
 COMMONCRAWL_URL = SourceDescriptor(
@@ -348,6 +405,12 @@ COMMONCRAWL_URL = SourceDescriptor(
     timeout_seconds=25.0,
     pivot_types=frozenset({IdentifierKind.URL}),
     historical=True,
+    contract_status="EXECUTABLE",
+    risk_class="PUBLIC_SOURCE",
+    approved_by="Osa 2026-12-22",
+    fixture_test_ref="tests/test_public_source_promotions.py",
+    wrapper_ref="src/sherlock_osa/source_worker.py",
+    version_pin="builtin-registry-v3",
 )
 
 COMMONCRAWL_DOMAIN = SourceDescriptor(
@@ -362,6 +425,48 @@ COMMONCRAWL_DOMAIN = SourceDescriptor(
     timeout_seconds=25.0,
     pivot_types=frozenset({IdentifierKind.URL}),
     historical=True,
+    contract_status="EXECUTABLE",
+    risk_class="PUBLIC_SOURCE",
+    approved_by="Osa 2026-12-22",
+    fixture_test_ref="tests/test_public_source_promotions.py",
+    wrapper_ref="src/sherlock_osa/source_worker.py",
+    version_pin="builtin-registry-v3",
+)
+
+
+EMAILOSINT_EMAIL = SourceDescriptor(
+    name="emailosint.email",
+    family="IDENTITY",
+    supported_kinds=frozenset({IdentifierKind.EMAIL}),
+    required_capability="osint.email.lookup",
+    max_identifier_depth=2,
+    priority=6,
+    cost=SourceCost.LOW,
+    trust_class=SourceTrust.AGGREGATOR,
+    requires_key=True,
+    credential_env="EMAILOSINT_API_KEY",
+    timeout_seconds=30.0,
+    pivot_types=frozenset({IdentifierKind.DOMAIN, IdentifierKind.USERNAME}),
+    identity_capable=True,
+    contract_status="WRAPPED",
+    risk_class="PERSONAL_DATA",
+)
+
+PHONE_METADATA = SourceDescriptor(
+    name="phone.metadata",
+    family="PHONE_METADATA",
+    package="phonenumbers",
+    expected_version="9.0.38",
+    supported_kinds=frozenset({IdentifierKind.PHONE}),
+    required_capability="osint.phone.metadata",
+    max_identifier_depth=1,
+    priority=15,
+    cost=SourceCost.FREE,
+    trust_class=SourceTrust.DIRECT,
+    timeout_seconds=10.0,
+    network_effect=False,
+    contract_status="WRAPPED",
+    risk_class="PERSONAL_DATA",
 )
 
 
@@ -384,6 +489,8 @@ SOURCE_DESCRIPTORS = (
     WAYBACK_DOMAIN,
     COMMONCRAWL_URL,
     COMMONCRAWL_DOMAIN,
+    EMAILOSINT_EMAIL,
+    PHONE_METADATA,
 )
 
 

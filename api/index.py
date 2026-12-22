@@ -53,9 +53,7 @@ _service.deployment_mode = "PUBLIC_LIVE_RESEARCH_V3"
 _BaseHandler = handler_factory(_service)
 
 
-class handler(_BaseHandler):
-    def _authorised(self) -> bool:
-        path, _ = self._request_target()
-        if path in {"/api/v1/search", "/api/v1/search/stream"}:
-            return True
-        return super()._authorised()
+# Search endpoints require the operator Bearer token (SHERLOCK_API_KEY).
+# No public override: personal-data trails (EMAIL/PERSON/USERNAME/PHONE)
+# must never be reachable without auth. Approved by Osa 2026-12-22.
+handler = _BaseHandler
