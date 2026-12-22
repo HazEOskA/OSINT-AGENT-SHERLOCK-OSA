@@ -56,4 +56,5 @@ _BaseHandler = handler_factory(_service)
 # Search endpoints require the operator Bearer token (SHERLOCK_API_KEY).
 # No public override: personal-data trails (EMAIL/PERSON/USERNAME/PHONE)
 # must never be reachable without auth. Approved by Osa 2026-12-22.
-handler = _BaseHandler
+class handler(_BaseHandler):
+    pass
