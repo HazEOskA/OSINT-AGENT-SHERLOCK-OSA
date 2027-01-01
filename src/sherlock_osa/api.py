@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hmac
 import json
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -8,6 +7,7 @@ from importlib.resources import files
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 
+from sherlock_osa.emailosint_truth import TruthEmailOsintClient
 from sherlock_osa.capability_registry import build_capability_registry
 from sherlock_osa.emailosint import EmailOsintClient
 from sherlock_osa.errors import SherlockError
@@ -74,7 +74,6 @@ def handler_factory(service: Any) -> type[BaseHTTPRequestHandler]:
             frame = f"event: {event}\ndata: {body}\n\n".encode("utf-8")
             self.wfile.write(frame)
             self.wfile.flush()
-
         def _authorised(self) -> bool:
             api_key = str(getattr(service.settings, "api_key", "") or "")
             if not api_key:
@@ -124,17 +123,7 @@ def handler_factory(service: Any) -> type[BaseHTTPRequestHandler]:
             try:
                 callback()
             except SherlockError as exc:
-                if exc.status == 401:
-                    self.send_response(exc.status)
-                    self._security_headers()
-                    self.send_header("WWW-Authenticate", 'Bearer realm="sherlock-osa"')
-                    body = json.dumps(exc.as_dict(), ensure_ascii=False).encode("utf-8")
-                    self.send_header("Content-Type", "application/json; charset=utf-8")
-                    self.send_header("Content-Length", str(len(body)))
-                    self.end_headers()
-                    self.wfile.write(body)
-                else:
-                    self._json(exc.status, exc.as_dict())
+                self._json(exc.status, exc.as_dict())
             except Exception:
                 self._json(
                     500,
@@ -153,8 +142,6 @@ def handler_factory(service: Any) -> type[BaseHTTPRequestHandler]:
                 return
             if path == "/api/v1/health":
                 probe = query.get("probe_engine", ["false"])[0].lower() == "true"
-                if probe:
-                    self._require_auth()
                 payload = service.health(probe_engine=probe)
                 if isinstance(payload, dict):
                     payload = dict(payload)
@@ -166,7 +153,8 @@ def handler_factory(service: Any) -> type[BaseHTTPRequestHandler]:
                         "provider_key_configured": bool(
                             getattr(service.settings, "emailosint_api_key", "")
                         ),
-                        "normalizer": "EMAILOSINT_PARITY_PLUS_V1",
+                        "normalizer": "EMAILOSINT_TRUTH_V4",
+                        "completed_is_found": False,
                     }
                 self._json(200, payload)
                 return
@@ -217,6 +205,7 @@ def handler_factory(service: Any) -> type[BaseHTTPRequestHandler]:
             path, _ = self._request_target()
 
             if path == "/api/v1/lookup/email":
+                client = TruthEmailOsintClient.from_settings(service.settings)
                 # Personal-data trail: operator auth always required,
                 # regardless of provider key configuration.
                 self._require_auth()
@@ -230,8 +219,6 @@ def handler_factory(service: Any) -> type[BaseHTTPRequestHandler]:
                     raise SherlockError("NOT_FOUND", "Endpoint nie istnieje.", status=404)
                 self._json(200, demo_replay(self._body_json()))
                 return
-
-            self._require_auth()
 
             if path == "/api/v1/search/stream":
                 search = getattr(service, "full_search", None)

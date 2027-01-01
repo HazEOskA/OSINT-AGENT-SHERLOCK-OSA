@@ -13,6 +13,16 @@ if str(SRC) not in sys.path:
 
 from sherlock_osa import ENGINE_PIN  # noqa: E402
 from sherlock_osa.api import handler_factory  # noqa: E402
+from sherlock_osa.demo import PublicDemoService  # noqa: E402
+
+
+# Vercel runs the public/privacy UI on PublicDemoService. Attach the real
+# EmailOSINT provider settings here so the primary lookup route does not fall
+# back to the old www hostname (which redirects POST and can become GET/405).
+_service = PublicDemoService()
+_base = _service.settings
+_service.settings = SimpleNamespace(
+    max_body_bytes=_base.max_body_bytes,
 from sherlock_osa.cli import build_service  # noqa: E402
 from sherlock_osa.config import Settings  # noqa: E402
 
