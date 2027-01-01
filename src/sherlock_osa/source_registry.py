@@ -43,6 +43,28 @@ class SourceDescriptor:
     package: str | None = None
     expected_version: str | None = None
     network_effect: bool = True
+    # Sherlock/Karczma tool contract v0 promotion evidence. EXECUTABLE is
+    # invalid without the full proof set (wrapper_ref, fixture_test_ref,
+    # approved_by, version_pin, timeout_seconds); see
+    # docs/TOOL_CONTRACT_PROMOTIONS.md. Default: not promoted.
+    contract_status: str = "WRAPPED"
+    risk_class: str = "PERSONAL_DATA"
+    approved_by: str | None = None
+    fixture_test_ref: str | None = None
+    wrapper_ref: str | None = None
+    version_pin: str | None = None
+
+    @property
+    def contract_executable(self) -> bool:
+        return (
+            self.contract_status == "EXECUTABLE"
+            and self.risk_class == "PUBLIC_SOURCE"
+            and bool(self.approved_by)
+            and bool(self.fixture_test_ref)
+            and bool(self.wrapper_ref)
+            and bool(self.version_pin)
+            and self.timeout_seconds > 0
+        )
 
     @property
     def credential_configured(self) -> bool:
@@ -99,6 +121,14 @@ class SourceDescriptor:
             "ready": configuration_ready,
             "configuration_ready": configuration_ready,
             "truth_state": "RUNTIME_CANARY_REQUIRED" if self.network_effect else "LOCAL_DETERMINISTIC",
+            "contract_status": self.contract_status,
+            "risk_class": self.risk_class,
+            "approved_by": self.approved_by,
+            "fixture_test_ref": self.fixture_test_ref,
+            "wrapper_ref": self.wrapper_ref,
+            "version_pin": self.version_pin,
+            "contract_executable": self.contract_executable,
+            "ready": available and version_match and self.credential_configured,
         }
 
 
@@ -197,6 +227,85 @@ GITLAB_USERNAME = SourceDescriptor(
     identity_capable=True,
 )
 
+REDDIT_USERNAME = SourceDescriptor(
+    name="reddit.username",
+    family="SOCIAL_IDENTITY",
+    supported_kinds=frozenset({IdentifierKind.USERNAME}),
+    required_capability="osint.username.lookup",
+    max_identifier_depth=3,
+    priority=11,
+    cost=SourceCost.FREE,
+    trust_class=SourceTrust.DIRECT,
+    rate_limit="PUBLIC_LIMITED",
+    timeout_seconds=15.0,
+    pivot_types=frozenset({IdentifierKind.URL}),
+    identity_capable=True,
+)
+
+DOCKERHUB_USERNAME = SourceDescriptor(
+    name="dockerhub.username",
+    family="CODE_IDENTITY",
+    supported_kinds=frozenset({IdentifierKind.USERNAME}),
+    required_capability="osint.username.lookup",
+    max_identifier_depth=3,
+    priority=12,
+    cost=SourceCost.FREE,
+    trust_class=SourceTrust.DIRECT,
+    rate_limit="PUBLIC_LIMITED",
+    timeout_seconds=15.0,
+    pivot_types=frozenset({IdentifierKind.URL}),
+    identity_capable=True,
+)
+
+KEYBASE_USERNAME = SourceDescriptor(
+    name="keybase.username",
+    family="IDENTITY",
+    supported_kinds=frozenset({IdentifierKind.USERNAME}),
+    required_capability="osint.username.lookup",
+    max_identifier_depth=2,
+    priority=12,
+    cost=SourceCost.FREE,
+    trust_class=SourceTrust.DIRECT,
+    rate_limit="PUBLIC_LIMITED",
+    timeout_seconds=15.0,
+    pivot_types=frozenset({IdentifierKind.URL, IdentifierKind.USERNAME}),
+    identity_capable=True,
+)
+
+HACKERNEWS_USERNAME = SourceDescriptor(
+    name="hackernews.username",
+    family="COMMUNITY_IDENTITY",
+    supported_kinds=frozenset({IdentifierKind.USERNAME}),
+    required_capability="osint.username.lookup",
+    max_identifier_depth=2,
+    priority=14,
+    cost=SourceCost.FREE,
+    trust_class=SourceTrust.DIRECT,
+    rate_limit="PUBLIC_LIMITED",
+    timeout_seconds=15.0,
+    pivot_types=frozenset({IdentifierKind.URL}),
+    identity_capable=True,
+)
+
+DNS_GOOGLE_DOMAIN = SourceDescriptor(
+    name="dns.google.domain",
+    family="DNS",
+    supported_kinds=frozenset({IdentifierKind.DOMAIN}),
+    required_capability="osint.domain.passive",
+    max_identifier_depth=3,
+    priority=9,
+    cost=SourceCost.FREE,
+    trust_class=SourceTrust.DIRECT,
+    rate_limit="PUBLIC_LIMITED",
+    timeout_seconds=15.0,
+    contract_status="EXECUTABLE",
+    risk_class="PUBLIC_SOURCE",
+    approved_by="Osa 2026-12-22",
+    fixture_test_ref="tests/test_public_source_promotions.py",
+    wrapper_ref="src/sherlock_osa/source_worker.py",
+    version_pin="builtin-registry-v3",
+)
+
 HIBP_ACCOUNT = SourceDescriptor(
     name="hibp.account",
     family="EXPOSURE",
@@ -224,6 +333,10 @@ RDAP_DOMAIN = SourceDescriptor(
     trust_class=SourceTrust.AUTHORITATIVE,
     rate_limit="REGISTRY_DEFINED",
     timeout_seconds=20.0,
+    # NOT promoted 2026-12-22: _rdap_lookup returns raw "entities", which may
+    # carry registrant personal data. Promotion requires redaction first.
+    contract_status="WRAPPED",
+    risk_class="PERSONAL_DATA",
 )
 
 CRTSH_DOMAIN = SourceDescriptor(
@@ -237,6 +350,12 @@ CRTSH_DOMAIN = SourceDescriptor(
     trust_class=SourceTrust.DIRECT,
     timeout_seconds=20.0,
     pivot_types=frozenset({IdentifierKind.DOMAIN}),
+    contract_status="EXECUTABLE",
+    risk_class="PUBLIC_SOURCE",
+    approved_by="Osa 2026-12-22",
+    fixture_test_ref="tests/test_public_source_promotions.py",
+    wrapper_ref="src/sherlock_osa/source_worker.py",
+    version_pin="builtin-registry-v3",
 )
 
 WAYBACK_URL = SourceDescriptor(
@@ -251,6 +370,12 @@ WAYBACK_URL = SourceDescriptor(
     timeout_seconds=25.0,
     pivot_types=frozenset({IdentifierKind.URL}),
     historical=True,
+    contract_status="EXECUTABLE",
+    risk_class="PUBLIC_SOURCE",
+    approved_by="Osa 2026-12-22",
+    fixture_test_ref="tests/test_public_source_promotions.py",
+    wrapper_ref="src/sherlock_osa/source_worker.py",
+    version_pin="builtin-registry-v3",
 )
 
 WAYBACK_DOMAIN = SourceDescriptor(
@@ -265,6 +390,12 @@ WAYBACK_DOMAIN = SourceDescriptor(
     timeout_seconds=25.0,
     pivot_types=frozenset({IdentifierKind.URL}),
     historical=True,
+    contract_status="EXECUTABLE",
+    risk_class="PUBLIC_SOURCE",
+    approved_by="Osa 2026-12-22",
+    fixture_test_ref="tests/test_public_source_promotions.py",
+    wrapper_ref="src/sherlock_osa/source_worker.py",
+    version_pin="builtin-registry-v3",
 )
 
 COMMONCRAWL_URL = SourceDescriptor(
@@ -279,6 +410,12 @@ COMMONCRAWL_URL = SourceDescriptor(
     timeout_seconds=25.0,
     pivot_types=frozenset({IdentifierKind.URL}),
     historical=True,
+    contract_status="EXECUTABLE",
+    risk_class="PUBLIC_SOURCE",
+    approved_by="Osa 2026-12-22",
+    fixture_test_ref="tests/test_public_source_promotions.py",
+    wrapper_ref="src/sherlock_osa/source_worker.py",
+    version_pin="builtin-registry-v3",
 )
 
 COMMONCRAWL_DOMAIN = SourceDescriptor(
@@ -293,6 +430,48 @@ COMMONCRAWL_DOMAIN = SourceDescriptor(
     timeout_seconds=25.0,
     pivot_types=frozenset({IdentifierKind.URL}),
     historical=True,
+    contract_status="EXECUTABLE",
+    risk_class="PUBLIC_SOURCE",
+    approved_by="Osa 2026-12-22",
+    fixture_test_ref="tests/test_public_source_promotions.py",
+    wrapper_ref="src/sherlock_osa/source_worker.py",
+    version_pin="builtin-registry-v3",
+)
+
+
+EMAILOSINT_EMAIL = SourceDescriptor(
+    name="emailosint.email",
+    family="IDENTITY",
+    supported_kinds=frozenset({IdentifierKind.EMAIL}),
+    required_capability="osint.email.lookup",
+    max_identifier_depth=2,
+    priority=6,
+    cost=SourceCost.LOW,
+    trust_class=SourceTrust.AGGREGATOR,
+    requires_key=True,
+    credential_env="EMAILOSINT_API_KEY",
+    timeout_seconds=30.0,
+    pivot_types=frozenset({IdentifierKind.DOMAIN, IdentifierKind.USERNAME}),
+    identity_capable=True,
+    contract_status="WRAPPED",
+    risk_class="PERSONAL_DATA",
+)
+
+PHONE_METADATA = SourceDescriptor(
+    name="phone.metadata",
+    family="PHONE_METADATA",
+    package="phonenumbers",
+    expected_version="9.0.38",
+    supported_kinds=frozenset({IdentifierKind.PHONE}),
+    required_capability="osint.phone.metadata",
+    max_identifier_depth=1,
+    priority=15,
+    cost=SourceCost.FREE,
+    trust_class=SourceTrust.DIRECT,
+    timeout_seconds=10.0,
+    network_effect=False,
+    contract_status="WRAPPED",
+    risk_class="PERSONAL_DATA",
 )
 
 
@@ -301,6 +480,11 @@ SOURCE_DESCRIPTORS = (
     GRAVATAR_EMAIL,
     GITHUB_USERNAME,
     GITLAB_USERNAME,
+    REDDIT_USERNAME,
+    DOCKERHUB_USERNAME,
+    KEYBASE_USERNAME,
+    HACKERNEWS_USERNAME,
+    DNS_GOOGLE_DOMAIN,
     RDAP_DOMAIN,
     CRTSH_DOMAIN,
     SOCIAL_MESH_USERNAME,
@@ -310,6 +494,8 @@ SOURCE_DESCRIPTORS = (
     WAYBACK_DOMAIN,
     COMMONCRAWL_URL,
     COMMONCRAWL_DOMAIN,
+    EMAILOSINT_EMAIL,
+    PHONE_METADATA,
 )
 
 
@@ -319,6 +505,7 @@ def registry_health() -> dict[str, object]:
         "registry_version": "v4",
         "truth_engine": "SHERLOCK_TRUTH_ENGINE_V4",
         "source_count": len(sources),
+        "source_pack_version": "max2.1",
         "sources": sources,
         "all_dependencies_available": all(bool(source["available"]) for source in sources),
         "all_versions_pinned": all(bool(source["version_match"]) for source in sources),

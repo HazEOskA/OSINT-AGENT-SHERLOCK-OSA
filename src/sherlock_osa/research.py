@@ -226,6 +226,54 @@ class PoisonChecker:
             return str(value)[:20000]
 
 
+_STRUCTURAL_URL_SEGMENTS = frozenset({
+    "about",
+    "account",
+    "accounts",
+    "api",
+    "auth",
+    "blog",
+    "contact",
+    "discover",
+    "explore",
+    "feed",
+    "help",
+    "home",
+    "login",
+    "member",
+    "members",
+    "people",
+    "posts",
+    "privacy",
+    "profile",
+    "profiles",
+    "search",
+    "settings",
+    "signup",
+    "sign-up",
+    "status",
+    "support",
+    "terms",
+    "u",
+    "user",
+    "users",
+})
+
+_NON_USERNAME_PATH_SUFFIXES = (
+    ".aspx",
+    ".atom",
+    ".css",
+    ".htm",
+    ".html",
+    ".js",
+    ".json",
+    ".php",
+    ".rss",
+    ".txt",
+    ".xml",
+)
+
+
 class SeedExpansionModule:
     """Local deterministic pivots. No network. Useful as the first correlation layer."""
 
@@ -257,7 +305,12 @@ class SeedExpansionModule:
         path_parts = [part for part in parsed.path.split("/") if part]
         if path_parts:
             candidate = path_parts[-1]
-            if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{1,63}", candidate):
+            candidate_folded = candidate.casefold()
+            if (
+                candidate_folded not in _STRUCTURAL_URL_SEGMENTS
+                and not candidate_folded.endswith(_NON_USERNAME_PATH_SUFFIXES)
+                and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{1,63}", candidate)
+            ):
                 pivots.append(ResearchIdentifier(IdentifierKind.USERNAME, candidate))
         return ModuleResult(
             fields={"host": host, "path": parsed.path, "scheme": parsed.scheme},

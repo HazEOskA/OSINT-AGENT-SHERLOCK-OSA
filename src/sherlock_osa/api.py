@@ -8,18 +8,25 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, urlsplit
 
 from sherlock_osa.emailosint_truth import TruthEmailOsintClient
+from sherlock_osa.capability_registry import build_capability_registry
+from sherlock_osa.emailosint import EmailOsintClient
 from sherlock_osa.errors import SherlockError
 from sherlock_osa.service import MissionService
+from sherlock_osa.world_atlas import atlas_overview, atlas_catalog
 
 
 MISSION_PATH = re.compile(r"^/api/v1/missions/([0-9a-f-]{36})$")
 REPLAY_PATH = re.compile(r"^/api/v1/missions/([0-9a-f-]{36})/replay$")
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/tools": ("tools.html", "text/html; charset=utf-8"),
+    "/tools/": ("tools.html", "text/html; charset=utf-8"),
     "/assets/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/assets/parity.css": ("parity.css", "text/css; charset=utf-8"),
     "/assets/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/assets/parity.js": ("parity.js", "text/javascript; charset=utf-8"),
+    "/assets/atlas.css": ("atlas.css", "text/css; charset=utf-8"),
+    "/assets/atlas.js": ("atlas.js", "text/javascript; charset=utf-8"),
 }
 
 
@@ -39,7 +46,7 @@ def handler_factory(service: Any) -> type[BaseHTTPRequestHandler]:
             self.send_header(
                 "Content-Security-Policy",
                 "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
-                "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+                "connect-src 'self' https://raw.githubusercontent.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
             )
             self.send_header("Cache-Control", "no-store")
 
@@ -67,6 +74,23 @@ def handler_factory(service: Any) -> type[BaseHTTPRequestHandler]:
             frame = f"event: {event}\ndata: {body}\n\n".encode("utf-8")
             self.wfile.write(frame)
             self.wfile.flush()
+        def _authorised(self) -> bool:
+            api_key = str(getattr(service.settings, "api_key", "") or "")
+            if not api_key:
+                # Fail closed: without a configured operator key nothing is
+                # authorised (an empty key must not match "Bearer ").
+                return False
+            expected = f"Bearer {api_key}"
+            supplied = self.headers.get("Authorization", "")
+            return hmac.compare_digest(expected, supplied)
+
+        def _require_auth(self) -> None:
+            if not self._authorised():
+                raise SherlockError(
+                    "UNAUTHORIZED",
+                    "Wymagany poprawny operator Bearer token.",
+                    status=401,
+                )
 
         def _body_json(self) -> object:
             raw_length = self.headers.get("Content-Length")
@@ -137,7 +161,18 @@ def handler_factory(service: Any) -> type[BaseHTTPRequestHandler]:
             if path == "/api/v1/reference-repos":
                 self._json(200, service.reference_repositories())
                 return
+            if path == "/api/v1/world-atlas":
+                self._json(200, atlas_overview())
+                return
+            if path == "/api/v1/world-atlas/catalog":
+                self._json(200, atlas_catalog())
+                return
 
+            self._require_auth()
+            if path == "/api/v1/agent/capabilities":
+                catalog = atlas_catalog()
+                self._json(200, build_capability_registry(catalog_tools=catalog["tools"]))
+                return
             if path == "/api/v1/capabilities":
                 self._json(200, service.capabilities())
                 return
@@ -171,6 +206,10 @@ def handler_factory(service: Any) -> type[BaseHTTPRequestHandler]:
 
             if path == "/api/v1/lookup/email":
                 client = TruthEmailOsintClient.from_settings(service.settings)
+                # Personal-data trail: operator auth always required,
+                # regardless of provider key configuration.
+                self._require_auth()
+                client = EmailOsintClient.from_settings(service.settings)
                 self._json(200, client.lookup(self._body_json()))
                 return
 
